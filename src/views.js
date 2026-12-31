@@ -31,6 +31,7 @@ const STYLES = `
   .card { background: #fff; padding: 1rem; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
   .card p { margin: 0; color: #52606d; }
   .empty { color: #52606d; }
+  .new-year { padding: 0.6rem 1rem; text-align: center; font-weight: 700; color: #fff; background: linear-gradient(90deg, #b91c1c, #d97706, #15803d); }
   .panel { background: #fff; padding: 1rem; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
   .user-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
   .user-row { background: #fff; padding: 1rem; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
@@ -41,7 +42,14 @@ const STYLES = `
   @media (max-width: 600px) { main { padding: 1rem; } .user-row input { width: 100%; } }
 `;
 
-function page(title, body) {
+export function isNewYear2027(now = new Date()) {
+  return now >= new Date(2026, 11, 20) && now < new Date(2027, 0, 8);
+}
+
+function page(title, body, now = new Date()) {
+  const newYearBanner = isNewYear2027(now)
+    ? '<div class="new-year" role="status">🎄 С Новым 2027 годом! ✨</div>'
+    : '';
   return `<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -51,6 +59,7 @@ function page(title, body) {
   <style>${STYLES}</style>
 </head>
 <body>
+${newYearBanner}
 ${body}
 </body>
 </html>
@@ -66,7 +75,7 @@ function topbar(user, isAdmin) {
   </header>`;
 }
 
-export function renderLoginPage({ error = '' } = {}) {
+export function renderLoginPage({ error = '', now = new Date() } = {}) {
   const errorHtml = error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : '';
   return page('Вход', `<main class="card-login">
     <h1>Вход</h1>
@@ -76,10 +85,10 @@ export function renderLoginPage({ error = '' } = {}) {
       <label><span>Пароль</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="primary" type="submit">Войти</button>
     </form>
-  </main>`);
+  </main>`, now);
 }
 
-export function renderProjectsPage({ user, projects = [], isAdmin = false }) {
+export function renderProjectsPage({ user, projects = [], isAdmin = false, now = new Date() }) {
   const content = projects.length === 0
     ? '<p class="empty">Проектов пока нет.</p>'
     : `<ul class="grid">${projects.map((project) => `
@@ -92,10 +101,10 @@ export function renderProjectsPage({ user, projects = [], isAdmin = false }) {
   <main>
     <h1>Проекты</h1>
     ${content}
-  </main>`);
+  </main>`, now);
 }
 
-export function renderAdminPage({ currentUser, users = [], error = '', notice = '' }) {
+export function renderAdminPage({ currentUser, users = [], error = '', notice = '', now = new Date() }) {
   const errorHtml = error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : '';
   const noticeHtml = notice ? `<p class="notice">${escapeHtml(notice)}</p>` : '';
   const rows = users.map((user) => {
@@ -130,5 +139,5 @@ export function renderAdminPage({ currentUser, users = [], error = '', notice = 
       </form>
     </section>
     <ul class="user-list">${rows}</ul>
-  </main>`);
+  </main>`, now);
 }
