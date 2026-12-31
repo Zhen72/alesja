@@ -58,3 +58,15 @@ test('loadProject: валидный проект и защита от недоп
   assert.equal(await loadProject(root, '../demo'), null);
   assert.equal(await loadProject(root, 'BadName'), null);
 });
+test('зарезервированные имена login, logout, admin не считаются проектами', async (t) => {
+  const root = await setup(t);
+  for (const slug of ['login', 'logout', 'admin']) {
+    await makeProject(root, slug);
+  }
+  await makeProject(root, 'demo');
+  const projects = await scanProjects(root, { logger: { warn() {} } });
+  assert.deepEqual(projects.map((p) => p.slug), ['demo']);
+  assert.equal(await loadProject(root, 'login'), null);
+  assert.equal(await loadProject(root, 'logout'), null);
+  assert.equal(await loadProject(root, 'admin'), null);
+});

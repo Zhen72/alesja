@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const IGNORED = new Set(['node_modules', 'docs', 'src', 'test', 'deploy', 'coverage']);
+export const RESERVED_SLUGS = new Set(['login', 'logout', 'admin']);
 const collator = new Intl.Collator('ru');
 
 async function lstatOrNull(filePath) {
@@ -63,7 +64,7 @@ export async function scanProjects(rootDir, { logger = console } = {}) {
 
   for (const entry of entries) {
     const slug = entry.name;
-    if (!entry.isDirectory() || slug.startsWith('.') || IGNORED.has(slug) || !SLUG_RE.test(slug)) {
+    if (!entry.isDirectory() || slug.startsWith('.') || IGNORED.has(slug) || RESERVED_SLUGS.has(slug) || !SLUG_RE.test(slug)) {
       continue;
     }
 
@@ -82,7 +83,7 @@ export async function scanProjects(rootDir, { logger = console } = {}) {
 }
 
 export async function loadProject(rootDir, slug) {
-  if (typeof slug !== 'string' || !SLUG_RE.test(slug)) {
+  if (typeof slug !== 'string' || RESERVED_SLUGS.has(slug) || !SLUG_RE.test(slug)) {
     return null;
   }
 

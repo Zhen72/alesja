@@ -130,7 +130,8 @@ test('cookie в продакшене помечена Secure', async (t) => {
 
 test('неизвестные маршруты и неверный тип формы обрабатываются', async (t) => {
   const { baseUrl } = await setup(t);
-  const notFound = await fetch(baseUrl + '/nope');
+  const cookie = await loginAs(baseUrl, 'anya', 'secret123');
+  const notFound = await fetch(baseUrl + '/nope', { headers: { cookie } });
   assert.equal(notFound.status, 404);
   assert.equal(await notFound.text(), 'Страница не найдена');
   const badMethod = await fetch(baseUrl + '/login', { method: 'DELETE' });

@@ -1,4 +1,8 @@
-import { scanProjects } from './projectScanner.js';
+import { createReadStream } from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { scanProjects, loadProject } from './projectScanner.js';
 import { verifyPassword, hashPassword, validatePassword } from './passwords.js';
 import { UserAlreadyExistsError } from './userStore.js';
 import {
@@ -22,6 +26,55 @@ import {
 import { renderLoginPage, renderProjectsPage, renderAdminPage } from './views.js';
 
 export const SESSION_COOKIE_NAME = 'showcase_session';
+
+const CONTENT_TYPES = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.gif', 'image/gif'],
+  ['.svg', 'image/svg+xml'],
+  ['.webp', 'image/webp'],
+  ['.ico', 'image/x-icon'],
+  ['.wasm', 'application/wasm'],
+  ['.txt', 'text/plain; charset=utf-8'],
+  ['.xml', 'application/xml; charset=utf-8'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2'],
+  ['.map', 'application/json; charset=utf-8'],
+]);
+
+function contentTypeFor(filePath) {
+  return CONTENT_TYPES.get(path.extname(filePath).toLowerCase()) ?? 'application/octet-stream';
+}
+
+function parseStaticPath(pathname) {
+  const rawSegments = pathname.split('/').slice(1);
+  if (rawSegments.length > 0 && rawSegments[rawSegments.length - 1] === '') {
+    rawSegments.pop();
+  }
+  const segments = [];
+  for (const raw of rawSegments) {
+    if (raw === '') {
+      throw new HttpError(400, 'Некорректный путь');
+    }
+    let decoded;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      throw new HttpError(400, 'Некорректный путь');
+    }
+    if (decoded === '' || decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) {
+      throw new HttpError(400, 'Некорректный путь');
+    }
+    segments.push(decoded);
+  }
+  return segments;
+}
 
 export function createApp({
   config,
@@ -261,6 +314,75 @@ export function createApp({
         await userStore.updatePassword(id, passwordHash);
         redirect(res, '/admin');
         return;
+      }
+
+      if (method === 'GET' || method === 'HEAD') {
+        const auth = await resolveSession(req);
+        if (!auth) {
+          redirect(res, '/login');
+          return;
+        }
+        const segments = parseStaticPath(pathname);
+        if (segments.length > 0) {
+          const [slug, ...rest] = segments;
+          const project = await loadProject(projectRoot, slug);
+          if (!project) {
+            sendText(res, 404, 'Страница не найдена');
+            return;
+          }
+          const projectDir = await fs.realpath(project.projectDir);
+          const requestedSegments = rest.length === 0 ? ['index.html'] : rest;
+          let targetPath = path.resolve(projectDir, ...requestedSegments);
+          if (targetPath !== projectDir && !targetPath.startsWith(projectDir + path.sep)) {
+            sendText(res, 400, 'Некорректный путь');
+            return;
+          }
+          let stat;
+          try {
+            stat = await fs.stat(targetPath);
+          } catch (err) {
+            if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+              sendText(res, 404, 'Страница не найдена');
+              return;
+            }
+            throw err;
+          }
+          if (stat.isDirectory()) {
+            targetPath = path.join(targetPath, 'index.html');
+            try {
+              stat = await fs.stat(targetPath);
+            } catch (err) {
+              if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+                sendText(res, 404, 'Страница не найдена');
+                return;
+              }
+              throw err;
+            }
+          }
+          if (!stat.isFile()) {
+            sendText(res, 404, 'Страница не найдена');
+            return;
+          }
+          const realTarget = await fs.realpath(targetPath);
+          if (!realTarget.startsWith(projectDir + path.sep)) {
+            sendText(res, 404, 'Страница не найдена');
+            return;
+          }
+          const headers = {
+            'Content-Type': contentTypeFor(realTarget),
+            'Content-Length': stat.size,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-cache',
+          };
+          if (method === 'HEAD') {
+            res.writeHead(200, headers);
+            res.end();
+            return;
+          }
+          res.writeHead(200, headers);
+          await pipeline(createReadStream(realTarget), res);
+          return;
+        }
       }
 
       sendText(res, 404, 'Страница не найдена');
