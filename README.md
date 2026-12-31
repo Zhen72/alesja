@@ -11,7 +11,7 @@
 
 ## Требования
 
-- Node.js 24 (проверено на 24.24), ESM
+- Node.js 24 (проверено на 24.24), ESM. На сервере Node и npm должны быть установлены системно (например, из NodeSource) и доступны пользователю `showcase`: установка через `nvm` в домашнем каталоге другого пользователя не подходит, иначе `sudo -u showcase ... npm` и systemd (`/usr/bin/node`) не найдут Node. Проверка: `sudo -u showcase -H node --version` и `sudo -u showcase -H npm --version`.
 - MariaDB 10.11
 - Для прода: Ubuntu 24.04, Apache 2.4, systemd
 
