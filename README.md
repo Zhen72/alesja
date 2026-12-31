@@ -1,0 +1,129 @@
+# Витрина проектов
+
+Небольшой сайт, который показывает список самостоятельных проектов и открывает каждый из них по ссылке.
+Доступ к стартовой странице и файлам проектов — только после входа по логину и паролю; администратор управляет пользователями в админке.
+
+Подробности: [дизайн](docs/specs/2026-12-31-showcase.md), [глоссарий](GLOSSARY.md) и ADR:
+
+- [Apache как reverse proxy перед Node.js](docs/adr/0001-apache-reverse-proxy-for-node.md)
+- [Папка проекта на диске как источник списка проектов](docs/adr/0002-filesystem-as-project-registry.md)
+- [MariaDB для пользователей и сессий](docs/adr/0003-mariadb-for-users-and-sessions.md)
+
+## Требования
+
+- Node.js 24 (проверено на 24.24), ESM
+- MariaDB 10.11
+- Для прода: Ubuntu 24.04, Apache 2.4, systemd
+
+## Локальная установка
+
+1. Создайте базу и пользователя MariaDB:
+
+```sql
+CREATE DATABASE showcase CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'showcase'@'localhost' IDENTIFIED BY 'надёжный-пароль';
+GRANT ALL PRIVILEGES ON showcase.* TO 'showcase'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+2. Скопируйте `.env.example` в `.env` и заполните значения. Секрет для подписи cookie сгенерируйте командой:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Результат впишите в `SESSION_SECRET` (не короче 32 символов). Файл `.env` в git не попадает.
+
+3. Установите зависимости и прогоните тесты:
+
+```bash
+npm install
+npm test
+```
+
+Интеграционные тесты БД пропускаются, если не заданы переменные `TEST_DB_*` (см. `test/integration/stores.test.js`).
+
+4. Создайте первого администратора (пароль вводится интерактивно):
+
+```bash
+npm run create-admin -- admin
+```
+
+5. Запустите сервер:
+
+```bash
+npm start
+```
+
+Сервер слушает `127.0.0.1:3000` и создаёт таблицы в базе автоматически при старте (повторный запуск безопасен).
+
+## Как добавить проект
+
+Проект — это папка в корне репозитория. Имя папки становится адресом `/<имя>/` и должно подходить под `^[a-z0-9][a-z0-9_-]*$`.
+Имена `login`, `logout`, `admin` зарезервированы за сайтом.
+
+1. Создайте папку, например `my-project`.
+2. Положите в неё `index.html` и `project.json`.
+3. В `project.json` укажите непустые строковые поля `name` и `description`:
+
+```json
+{
+  "name": "Мой проект",
+  "description": "Краткое описание того, что делает проект"
+}
+```
+
+Список проектов пересобирается при каждом открытии стартовой страницы, без кеша.
+Папки без `project.json` и `index.html` молча пропускаются; папки с неполными или некорректными файлами не показываются, а ошибка пишется в лог сервера.
+Служебные папки (`.git`, `node_modules`, `docs`, `src`, `test`, `deploy`, `coverage` и все скрытые) игнорируются.
+
+Папки проектов не отдаются Apache напрямую — все файлы отдаёт Node после проверки сессии.
+
+## Пользователи, сессии и блокировка
+
+- Пользователи и сессии хранятся в MariaDB; пароли — только в виде хеша `scrypt` (N=16384, r=8, p=1, ключ 64 байта).
+- Логин: `^[A-Za-z0-9._-]{3,64}$`, пароль: от 8 до 128 символов.
+- После входа выдаётся подписанная cookie `showcase_session` с флагами `HttpOnly`, `SameSite=Lax`, `Path=/`; в продакшене (`NODE_ENV=production`) — ещё и `Secure`. Срок жизни сессии — 7 дней.
+- Самостоятельной регистрации нет: пользователей создаёт администратор в веб-админке `/admin` (создание, блокировка/разблокировка, смена пароля). Первый администратор создаётся командой `npm run create-admin -- <логин>`.
+- Блокировка сразу завершает активные сессии пользователя, а сервер проверяет состояние пользователя при каждом запросе, поэтому заблокированный пользователь теряет доступ немедленно. Администратор не может заблокировать сам себя.
+- Вход ограничен: 5 неудачных попыток за 15 минут с одного IP (берётся первый адрес из `X-Forwarded-For`, иначе адрес соединения), после чего ответ `429`.
+- Вход и выход доступны по адресам `/login` и `POST /logout`.
+
+## Деплой на сервер (Ubuntu, systemd, Apache)
+
+1. Скопируйте репозиторий в `/var/www/showcase` (или другой каталог и поправьте пути в unit-файле).
+2. Создайте базу и пользователя MariaDB, как описано выше.
+3. Установите зависимости без dev-частей и создайте `.env` с `NODE_ENV=production`, заполненными `DB_*` и `SESSION_SECRET`:
+
+```bash
+cd /var/www/showcase
+npm ci --omit=dev
+cp .env.example .env
+```
+
+4. Создайте первого администратора: `npm run create-admin -- admin`.
+5. Создайте системного пользователя `showcase` (или укажите существующего в unit-файле) и выдайте ему права на каталог.
+6. Установите unit-файл по образцу `deploy/showcase.service.example`:
+
+```bash
+sudo cp deploy/showcase.service.example /etc/systemd/system/showcase.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now showcase
+sudo systemctl status showcase
+```
+
+Сервер слушает `127.0.0.1:3000`, перезапускается при падении (`Restart=always`, `RestartSec=5`), работает с `NoNewPrivileges=true` и корректно завершается по `SIGTERM`/`SIGINT`.
+
+7. Настройте отдельный VirtualHost Apache для поддомена (например, `projects.example.ru`) по образцу `deploy/apache-showcase.conf.example`: порт 80 перенаправляет на HTTPS, порт 443 терминирует TLS и проксирует запросы в Node на `127.0.0.1:3000`. Существующие VirtualHost не изменяются — конфиг добавляется отдельным файлом:
+
+```bash
+sudo a2enmod ssl headers proxy proxy_http
+sudo cp deploy/apache-showcase.conf.example /etc/apache2/sites-available/showcase.conf
+# отредактируйте домен и пути к сертификатам в showcase.conf
+sudo a2ensite showcase
+sudo apache2ctl configtest
+sudo systemctl reload apache2
+```
+
+Сертификат можно получить через certbot для нового поддомена; порт 3000 наружу не открывается — Node доступен только с локального адреса.
+Папки проектов не должны быть доступны через другие VirtualHost Apache: их отдаёт только Node после проверки сессии.

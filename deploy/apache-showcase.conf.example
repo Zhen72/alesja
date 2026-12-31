@@ -1,0 +1,25 @@
+# Пример отдельного VirtualHost для витрины проектов.
+# Добавляется отдельным файлом (например, /etc/apache2/sites-available/showcase.conf);
+# существующие VirtualHost и их файлы не изменяются.
+# Замените projects.example.ru на свой поддомен и укажите реальные пути к сертификатам.
+# Нужны модули: ssl, headers, proxy, proxy_http.
+
+<VirtualHost *:80>
+    ServerName projects.example.ru
+
+    Redirect permanent / https://projects.example.ru/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName projects.example.ru
+
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/projects.example.ru/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/projects.example.ru/privkey.pem
+
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+    ProxyRequests Off
+    ProxyPass / http://127.0.0.1:3000/ retry=0
+    ProxyPassReverse / http://127.0.0.1:3000/
+</VirtualHost>

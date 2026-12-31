@@ -1,0 +1,22 @@
+# Пример unit-файла systemd для витрины проектов.
+# Скопируйте его в /etc/systemd/system/showcase.service и при необходимости
+# измените пользователя, группу и пути под свой сервер.
+
+[Unit]
+Description=Витрина проектов
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=showcase
+Group=showcase
+WorkingDirectory=/var/www/showcase
+EnvironmentFile=/var/www/showcase/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
