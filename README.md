@@ -91,21 +91,54 @@ npm start
 
 ## Деплой на сервер (Ubuntu, systemd, Apache)
 
-1. Скопируйте репозиторий в `/var/www/showcase` (или другой каталог и поправьте пути в unit-файле).
-2. Создайте базу и пользователя MariaDB, как описано выше.
-3. Установите зависимости без dev-частей, скопируйте `.env.example` в `.env` и обязательно замените `NODE_ENV=development` на `NODE_ENV=production` (иначе cookie не получит флаг `Secure`), заполните `DB_*` и `SESSION_SECRET`:
+### Подготовка каталога, пользователя и клонирование
+
+1. Создайте системного пользователя `showcase` (без интерактивного входа) и каталог `/var/www/showcase`:
 
 ```bash
-cd /var/www/showcase
-npm ci --omit=dev
-cp .env.example .env
+sudo useradd --system --user-group --home-dir /var/www/showcase --shell /usr/sbin/nologin showcase
+sudo mkdir -p /var/www/showcase
+sudo chown -R showcase:showcase /var/www/showcase
 ```
 
-Файл `.env` читают и `npm run create-admin`, и systemd через `EnvironmentFile`; явно заданные переменные окружения имеют приоритет.
+2. Клонируйте репозиторий от имени `showcase` в этот каталог:
 
-4. Создайте первого администратора: `npm run create-admin -- admin`.
-5. Создайте системного пользователя `showcase` (или укажите существующего в unit-файле) и выдайте ему права на каталог.
-6. Установите unit-файл по образцу `deploy/showcase.service.example`:
+```bash
+sudo -u showcase -H git clone https://github.com/Zhen72/alesja.git /var/www/showcase
+```
+
+Каталог до клонирования должен быть пустым. Если репозиторий станет приватным, заранее настройте для пользователя `showcase` доступ к нему (deploy key или токен).
+
+3. Назначьте права на каталог и файлы:
+
+```bash
+sudo chown -R showcase:showcase /var/www/showcase
+sudo chmod 750 /var/www/showcase
+```
+
+Сервис работает от имени `showcase`, поэтому у этого пользователя должны быть права на чтение кода и папок проектов. После создания `.env` закройте его от других пользователей: `sudo chmod 600 /var/www/showcase/.env`. Новые папки проектов на сервере создавайте от имени `showcase` или после копирования выполняйте `sudo chown -R showcase:showcase /var/www/showcase/<папка-проекта>`.
+
+### Настройка и запуск
+
+4. Создайте базу и пользователя MariaDB, как описано выше.
+
+5. Установите зависимости без dev-частей, создайте `.env` и заполните его:
+
+```bash
+sudo -u showcase -H sh -c 'cd /var/www/showcase && npm ci --omit=dev'
+sudo -u showcase -H sh -c 'cd /var/www/showcase && cp .env.example .env'
+sudo chmod 600 /var/www/showcase/.env
+```
+
+Отредактируйте `/var/www/showcase/.env` от имени `showcase` (например, `sudo -u showcase -H nano /var/www/showcase/.env`): обязательно замените `NODE_ENV=development` на `NODE_ENV=production` (иначе cookie не получит флаг `Secure`), заполните `DB_*` и сгенерируйте новый `SESSION_SECRET`. Файл `.env` читают и `npm run create-admin`, и systemd через `EnvironmentFile`; явно заданные переменные окружения имеют приоритет.
+
+6. Создайте первого администратора (пароль вводится интерактивно):
+
+```bash
+sudo -u showcase -H sh -c 'cd /var/www/showcase && npm run create-admin -- admin'
+```
+
+7. Установите unit-файл по образцу `deploy/showcase.service.example`:
 
 ```bash
 sudo cp deploy/showcase.service.example /etc/systemd/system/showcase.service
@@ -116,7 +149,7 @@ sudo systemctl status showcase
 
 Сервер слушает `127.0.0.1:3000`, перезапускается при падении (`Restart=always`, `RestartSec=5`), работает с `NoNewPrivileges=true` и корректно завершается по `SIGTERM`/`SIGINT`.
 
-7. Настройте отдельный VirtualHost Apache для поддомена (например, `projects.example.ru`) по образцу `deploy/apache-showcase.conf.example`: порт 80 перенаправляет на HTTPS, порт 443 терминирует TLS и проксирует запросы в Node на `127.0.0.1:3000`. Существующие VirtualHost не изменяются — конфиг добавляется отдельным файлом:
+8. Настройте отдельный VirtualHost Apache для поддомена (например, `projects.example.ru`) по образцу `deploy/apache-showcase.conf.example`: порт 80 перенаправляет на HTTPS, порт 443 терминирует TLS и проксирует запросы в Node на `127.0.0.1:3000`. Существующие VirtualHost не изменяются — конфиг добавляется отдельным файлом:
 
 ```bash
 sudo a2enmod ssl headers proxy proxy_http
@@ -131,3 +164,11 @@ sudo systemctl reload apache2
 
 Сертификат можно получить через certbot для нового поддомена; порт 3000 наружу не открывается — Node доступен только с локального адреса.
 Папки проектов не должны быть доступны через другие VirtualHost Apache: их отдаёт только Node после проверки сессии.
+
+### Обновление кода на сервере
+
+```bash
+sudo -u showcase -H git -C /var/www/showcase pull
+sudo -u showcase -H sh -c 'cd /var/www/showcase && npm ci --omit=dev'
+sudo systemctl restart showcase
+```
