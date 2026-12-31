@@ -1,5 +1,6 @@
 import { scanProjects } from './projectScanner.js';
-import { verifyPassword } from './passwords.js';
+import { verifyPassword, hashPassword, validatePassword } from './passwords.js';
+import { UserAlreadyExistsError } from './userStore.js';
 import {
   createSessionToken,
   hashSessionToken,
@@ -18,7 +19,7 @@ import {
   sendRedirect,
   clientIp,
 } from './httpUtils.js';
-import { renderLoginPage, renderProjectsPage } from './views.js';
+import { renderLoginPage, renderProjectsPage, renderAdminPage } from './views.js';
 
 export const SESSION_COOKIE_NAME = 'showcase_session';
 
@@ -66,6 +67,24 @@ export function createApp({
       return null;
     }
     return { user, tokenHash };
+  }
+
+  async function requireAdmin(req, res) {
+    const auth = await resolveSession(req);
+    if (!auth) {
+      redirect(res, '/login');
+      return null;
+    }
+    if (!auth.user.isAdmin) {
+      sendText(res, 403, 'Доступ запрещён');
+      return null;
+    }
+    return auth.user;
+  }
+
+  async function sendAdminError(res, status, user, error) {
+    const users = await userStore.listUsers();
+    sendHtml(res, status, renderAdminPage({ currentUser: user, users, error }));
   }
 
   function logError(...args) {
@@ -153,6 +172,94 @@ export function createApp({
           projects,
           isAdmin: auth.user.isAdmin,
         }));
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/admin') {
+        const user = await requireAdmin(req, res);
+        if (!user) {
+          return;
+        }
+        const users = await userStore.listUsers();
+        sendHtml(res, 200, renderAdminPage({ currentUser: user, users }));
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/admin/users') {
+        const user = await requireAdmin(req, res);
+        if (!user) {
+          return;
+        }
+        const form = await readFormBody(req);
+        const login = (form.get('login') ?? '').trim();
+        const password = form.get('password') ?? '';
+        if (!/^[A-Za-z0-9._-]{3,64}$/.test(login)) {
+          await sendAdminError(res, 400, user, 'Некорректный логин');
+          return;
+        }
+        const passwordError = validatePassword(password);
+        if (passwordError) {
+          await sendAdminError(res, 400, user, passwordError);
+          return;
+        }
+        const passwordHash = await hashPassword(password);
+        try {
+          await userStore.createUser({ login, passwordHash, isAdmin: false });
+        } catch (err) {
+          if (err instanceof UserAlreadyExistsError) {
+            await sendAdminError(res, 400, user, 'Пользователь с таким логином уже существует');
+            return;
+          }
+          throw err;
+        }
+        redirect(res, '/admin');
+        return;
+      }
+
+      const userActionMatch = method === 'POST'
+        ? pathname.match(/^\/admin\/users\/([^/]+)\/(block|unblock|password)$/)
+        : null;
+      if (userActionMatch) {
+        const user = await requireAdmin(req, res);
+        if (!user) {
+          return;
+        }
+        const form = await readFormBody(req);
+        const [, rawId, action] = userActionMatch;
+        if (!/^\d+$/.test(rawId)) {
+          sendText(res, 404, 'Пользователь не найден');
+          return;
+        }
+        const id = Number(rawId);
+        const target = await userStore.findById(id);
+        if (!target) {
+          sendText(res, 404, 'Пользователь не найден');
+          return;
+        }
+        if (action === 'block') {
+          if (id === user.id) {
+            sendText(res, 400, 'Нельзя заблокировать самому себе доступ');
+            return;
+          }
+          await userStore.setBlocked(id, true);
+          await sessionStore.deleteByUserId(id);
+          redirect(res, '/admin');
+          return;
+        }
+        if (action === 'unblock') {
+          await userStore.setBlocked(id, false);
+          redirect(res, '/admin');
+          return;
+        }
+        const password = form.get('password') ?? '';
+        const passwordError = validatePassword(password);
+        if (passwordError) {
+          await sendAdminError(res, 400, user, passwordError);
+          return;
+        }
+        const passwordHash = await hashPassword(password);
+        await userStore.updatePassword(id, passwordHash);
+        redirect(res, '/admin');
         return;
       }
 
