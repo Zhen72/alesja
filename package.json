@@ -7,9 +7,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
     "test": "node --test",
-    "create-admin": "node src/cli/createAdmin.js"
+    "create-admin": "node --env-file-if-exists=.env src/cli/createAdmin.js"
   },
   "dependencies": {
     "mysql2": "^3.27.0"

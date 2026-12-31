@@ -13,7 +13,7 @@ const baseEnv = {
 test('startServer: поднимает HTTP-сервер с внедрёнными зависимостями', async (t) => {
   let schemaCalls = 0;
   let poolEnded = false;
-  const fakePool = { end: async () => { poolEnded = true; } };
+  const fakePool = { execute: async () => [[], []], end: async () => { poolEnded = true; } };
   const env = { PORT: '0', DB_HOST: '127.0.0.1', DB_USER: 'u', DB_NAME: 'd', SESSION_SECRET: 's'.repeat(64) };
   const { server, config } = await startServer({
     env,
@@ -32,7 +32,7 @@ test('startServer: поднимает HTTP-сервер с внедрённым�
 
 test('startServer: передаёт зависимости в appFactory и слушает 127.0.0.1', async (t) => {
   let received;
-  const fakePool = { end: async () => {} };
+  const fakePool = { execute: async () => [[], []], end: async () => {} };
   const { server } = await startServer({
     env: baseEnv,
     createPool: () => fakePool,
@@ -64,4 +64,63 @@ test('startServer: при ошибке ensureSchema закрывает pool и �
     /БД недоступна/,
   );
   assert.equal(ended, true);
+});
+
+test('startServer: удаляет просроченные сессии при старте и периодически, таймер останавливается при закрытии', async (t) => {
+  const cleanupCalls = [];
+  const fixedNow = 1_700_000_000_000;
+  const fakePool = {
+    execute: async (sql, params) => {
+      if (sql.startsWith('DELETE FROM sessions')) {
+        cleanupCalls.push(params);
+      }
+      return [[], []];
+    },
+    end: async () => {},
+  };
+  const { server } = await startServer({
+    env: baseEnv,
+    now: () => fixedNow,
+    sessionCleanupIntervalMs: 10,
+    createPool: () => fakePool,
+    ensureSchema: async () => {},
+    appFactory: () => (req, res) => { res.writeHead(204); res.end(); },
+  });
+  let closed = false;
+  t.after(() => new Promise((resolve) => {
+    if (closed) return resolve();
+    server.close(() => resolve());
+  }));
+
+  assert.equal(cleanupCalls.length, 1);
+  assert.deepEqual(cleanupCalls[0], [fixedNow]);
+
+  for (let i = 0; i < 50 && cleanupCalls.length < 2; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(cleanupCalls.length >= 2, 'ожидалась периодическая очистка сессий');
+
+  await new Promise((resolve) => server.close(() => { closed = true; resolve(); }));
+  const callsAfterClose = cleanupCalls.length;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(cleanupCalls.length, callsAfterClose);
+});
+
+test('startServer: ошибка очистки сессий при старте логируется и не мешает запуску', async (t) => {
+  const warnings = [];
+  const fakePool = {
+    execute: async () => { throw new Error('нет доступа'); },
+    end: async () => {},
+  };
+  const { server } = await startServer({
+    env: baseEnv,
+    createPool: () => fakePool,
+    ensureSchema: async () => {},
+    logger: { warn: (...args) => warnings.push(args) },
+    appFactory: () => (req, res) => { res.writeHead(204); res.end(); },
+  });
+  t.after(() => new Promise((resolve) => server.close(() => resolve())));
+  assert.equal(warnings.length, 1);
+  assert.match(String(warnings[0][1]), /нет доступа/);
+  assert.equal(server.listening, true);
 });

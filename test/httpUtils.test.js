@@ -24,3 +24,13 @@ test('clientIp: берёт первый адрес X-Forwarded-For', () => {
   assert.equal(clientIp({ headers: { 'x-forwarded-for': '5.6.7.8, 127.0.0.1' }, socket: { remoteAddress: '127.0.0.1' } }), '5.6.7.8');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
 });
+
+test('clientIp: слишком длинный X-Forwarded-For игнорируется', () => {
+  const huge = 'x'.repeat(5000);
+  assert.equal(
+    clientIp({ headers: { 'x-forwarded-for': `${huge}, 5.6.7.8` }, socket: { remoteAddress: '127.0.0.1' } }),
+    '127.0.0.1',
+  );
+  assert.equal(clientIp({ headers: { 'x-forwarded-for': huge }, socket: { remoteAddress: '10.0.0.2' } }), '10.0.0.2');
+  assert.equal(clientIp({ headers: { 'x-forwarded-for': huge }, socket: {} }), '');
+});

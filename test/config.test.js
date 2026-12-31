@@ -26,3 +26,11 @@ test('loadConfig: обязательные поля и длина SESSION_SECRET
   assert.throws(() => loadConfig({ ...base, DB_HOST: '' }), /DB_HOST/);
   assert.throws(() => loadConfig({ ...base, SESSION_SECRET: 'short' }), /SESSION_SECRET/);
 });
+
+test('loadConfig: известные значения-заглушки SESSION_SECRET отклоняются', () => {
+  assert.throws(() => loadConfig({ ...base, SESSION_SECRET: 'change-me' }), /SESSION_SECRET/);
+  assert.throws(
+    () => loadConfig({ ...base, SESSION_SECRET: 'replace-with-at-least-32-characters' }),
+    /SESSION_SECRET/,
+  );
+});

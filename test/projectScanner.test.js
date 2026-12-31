@@ -70,3 +70,16 @@ test('зарезервированные имена login, logout, admin не с
   assert.equal(await loadProject(root, 'logout'), null);
   assert.equal(await loadProject(root, 'admin'), null);
 });
+
+test('loadProject: служебные и скрытые папки не отдаются как проекты', async (t) => {
+  const root = await setup(t);
+  const excluded = ['node_modules', 'docs', 'src', 'test', 'deploy', 'coverage', '.hidden'];
+  for (const slug of excluded) {
+    await makeProject(root, slug);
+  }
+  await makeProject(root, 'demo');
+  for (const slug of excluded) {
+    assert.equal(await loadProject(root, slug), null, slug);
+  }
+  assert.equal((await loadProject(root, 'demo')).slug, 'demo');
+});

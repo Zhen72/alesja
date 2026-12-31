@@ -6,6 +6,10 @@ const IGNORED = new Set(['node_modules', 'docs', 'src', 'test', 'deploy', 'cover
 export const RESERVED_SLUGS = new Set(['login', 'logout', 'admin']);
 const collator = new Intl.Collator('ru');
 
+function isExcludedSlug(slug) {
+  return slug.startsWith('.') || IGNORED.has(slug) || RESERVED_SLUGS.has(slug) || !SLUG_RE.test(slug);
+}
+
 async function lstatOrNull(filePath) {
   try {
     return await fs.lstat(filePath);
@@ -64,7 +68,7 @@ export async function scanProjects(rootDir, { logger = console } = {}) {
 
   for (const entry of entries) {
     const slug = entry.name;
-    if (!entry.isDirectory() || slug.startsWith('.') || IGNORED.has(slug) || RESERVED_SLUGS.has(slug) || !SLUG_RE.test(slug)) {
+    if (!entry.isDirectory() || isExcludedSlug(slug)) {
       continue;
     }
 
@@ -83,7 +87,7 @@ export async function scanProjects(rootDir, { logger = console } = {}) {
 }
 
 export async function loadProject(rootDir, slug) {
-  if (typeof slug !== 'string' || RESERVED_SLUGS.has(slug) || !SLUG_RE.test(slug)) {
+  if (typeof slug !== 'string' || isExcludedSlug(slug)) {
     return null;
   }
 

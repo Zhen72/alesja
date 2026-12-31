@@ -41,3 +41,32 @@ test('rate limiter: 5 ошибок за 15 минут, окно сбрасыва
   limiter.reset('1.2.3.4');
   assert.equal(limiter.isBlocked('1.2.3.4'), false);
 });
+
+test('rate limiter: удаляет устаревшие ключи и ограничивает размер Map', () => {
+  let current = 0;
+  const limiter = createLoginRateLimiter({ now: () => current, maxKeys: 3, windowMs: 1000 });
+  limiter.recordFailure('a');
+  limiter.recordFailure('b');
+  assert.equal(limiter.size, 2);
+  current += 1001;
+  limiter.recordFailure('c');
+  assert.equal(limiter.size, 1);
+  limiter.recordFailure('d');
+  limiter.recordFailure('e');
+  limiter.recordFailure('f');
+  assert.equal(limiter.size, 3);
+});
+
+test('rate limiter: при переполнении вытесняет самую старую запись', () => {
+  let current = 0;
+  const limiter = createLoginRateLimiter({ now: () => current, maxKeys: 2 });
+  for (let i = 0; i < 5; i++) limiter.recordFailure('old');
+  assert.equal(limiter.isBlocked('old'), true);
+  current += 1;
+  limiter.recordFailure('other');
+  assert.equal(limiter.size, 2);
+  current += 1;
+  limiter.recordFailure('new');
+  assert.equal(limiter.size, 2);
+  assert.equal(limiter.isBlocked('old'), false);
+});

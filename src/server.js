@@ -7,11 +7,16 @@ import { createUserStore } from './userStore.js';
 import { createSessionStore } from './sessionStore.js';
 import { createApp } from './app.js';
 
+const SESSION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+
 export async function startServer({
   env = process.env,
   createPool: createPoolFn = createPool,
   ensureSchema: ensureSchemaFn = ensureSchema,
   appFactory = createApp,
+  logger = console,
+  now = Date.now,
+  sessionCleanupIntervalMs = SESSION_CLEANUP_INTERVAL_MS,
 } = {}) {
   const config = loadConfig(env);
   const pool = createPoolFn(config.db);
@@ -21,12 +26,23 @@ export async function startServer({
 
     const userStore = createUserStore(pool);
     const sessionStore = createSessionStore(pool);
+
+    async function cleanupExpiredSessions() {
+      try {
+        await sessionStore.deleteExpired(now());
+      } catch (err) {
+        logger.warn?.('Не удалось удалить просроченные сессии:', err?.message ?? err);
+      }
+    }
+
+    await cleanupExpiredSessions();
+
     const app = appFactory({
       config,
       userStore,
       sessionStore,
       projectRoot: process.cwd(),
-      logger: console,
+      logger,
     });
 
     const server = http.createServer(app);
@@ -43,6 +59,12 @@ export async function startServer({
       server.once('listening', onListening);
       server.listen(config.port, config.host);
     });
+
+    const cleanupTimer = setInterval(() => {
+      cleanupExpiredSessions();
+    }, sessionCleanupIntervalMs);
+    cleanupTimer.unref();
+    server.once('close', () => clearInterval(cleanupTimer));
 
     return { server, pool, config };
   } catch (err) {

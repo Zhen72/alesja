@@ -128,9 +128,14 @@ export function sendRedirect(res, location) {
   res.end();
 }
 
+const MAX_XFF_VALUE_LENGTH = 255;
+
 export function clientIp(req) {
   const header = req.headers?.['x-forwarded-for'];
   const raw = Array.isArray(header) ? header[0] : header;
   const first = typeof raw === 'string' ? raw.split(',')[0].trim() : '';
+  if (first.length > MAX_XFF_VALUE_LENGTH) {
+    return req.socket?.remoteAddress || '';
+  }
   return first || req.socket?.remoteAddress || '';
 }

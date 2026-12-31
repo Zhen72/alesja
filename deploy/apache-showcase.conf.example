@@ -19,6 +19,9 @@
 
     ProxyPreserveHost On
     RequestHeader set X-Forwarded-Proto "https"
+    # Перезаписываем X-Forwarded-For адресом соединения, чтобы клиент не мог
+    # подделать IP и обойти ограничение попыток входа (нужен mod_headers).
+    RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"
     ProxyRequests Off
     ProxyPass / http://127.0.0.1:3000/ retry=0
     ProxyPassReverse / http://127.0.0.1:3000/

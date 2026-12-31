@@ -1,4 +1,5 @@
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_SECRET_PLACEHOLDERS = new Set(['change-me', 'replace-with-at-least-32-characters']);
 
 function requireNonEmpty(env, name) {
   const value = env[name];
@@ -33,8 +34,12 @@ export function loadConfig(env = process.env) {
   const dbPassword = env.DB_PASSWORD ?? '';
 
   const sessionSecret = env.SESSION_SECRET;
-  if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) {
-    throw new Error('SESSION_SECRET должен быть строкой не короче 32 символов');
+  if (
+    typeof sessionSecret !== 'string' ||
+    sessionSecret.length < 32 ||
+    SESSION_SECRET_PLACEHOLDERS.has(sessionSecret.trim())
+  ) {
+    throw new Error('SESSION_SECRET должен быть строкой не короче 32 символов и не значением-заглушкой');
   }
 
   return {
