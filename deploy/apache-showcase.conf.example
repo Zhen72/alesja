@@ -23,8 +23,8 @@
 
     SSLEngine on
     Include /etc/letsencrypt/options-ssl-apache.conf
-    SSLCertificateFile /etc/letsencrypt/live/projects.example.ru/fullchain.pem
-    SSLCertificateKeyFile /etc/letsencrypt/live/projects.example.ru/privkey.pem
+    SSLCertificateFile /etc/letsencrypt/live/alesya.devval.work.gd/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/alesya.devval.work.gd/privkey.pem
 
     ProxyPreserveHost On
     RequestHeader set X-Forwarded-Proto "https"
