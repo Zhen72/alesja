@@ -1,7 +1,15 @@
 # Пример отдельного VirtualHost для витрины проектов.
 # Добавляется отдельным файлом (например, /etc/apache2/sites-available/showcase.conf);
 # существующие VirtualHost и их файлы не изменяются.
-# Замените projects.example.ru на свой поддомен и укажите реальные пути к сертификатам.
+#
+# 1. Замените projects.example.ru на свой поддомен.
+# 2. Сертификат должен быть ВЫПУЩЕН ЗАНОВО для нового поддомена (например, через
+#    certbot): сертификат существующего проекта выдан на другой домен и не подойдёт.
+# 3. Укажите реальные пути из /etc/letsencrypt/live/ (certbot может добавить суффикс -0001):
+#    sudo certbot certificates
+#    sudo ls -l /etc/letsencrypt/live/
+# 4. До выпуска сертификата не включайте блок <VirtualHost *:443>: сначала поднимите
+#    временный HTTP-VirtualHost, получите сертификат, затем включите этот конфиг.
 # Нужны модули: ssl, headers, proxy, proxy_http.
 
 <VirtualHost *:80>
@@ -14,6 +22,7 @@
     ServerName projects.example.ru
 
     SSLEngine on
+    Include /etc/letsencrypt/options-ssl-apache.conf
     SSLCertificateFile /etc/letsencrypt/live/projects.example.ru/fullchain.pem
     SSLCertificateKeyFile /etc/letsencrypt/live/projects.example.ru/privkey.pem
 

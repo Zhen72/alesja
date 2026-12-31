@@ -162,7 +162,30 @@ sudo systemctl reload apache2
 
 Модуль `mod_headers` (уже включён в `a2enmod ... headers`) нужен не только для `X-Forwarded-Proto`, но и для перезаписи `X-Forwarded-For` адресом реального клиента: без него клиент мог бы подделать IP и обойти ограничение попыток входа.
 
-Сертификат можно получить через certbot для нового поддомена; порт 3000 наружу не открывается — Node доступен только с локального адреса.
+Не используйте в новом VirtualHost сертификат существующего проекта (например, пути вида `/etc/letsencrypt/live/swl.devval.work.gd-0001/...`): сертификат Let's Encrypt выдан на конкретные имена доменов, и для нового поддомена браузер покажет ошибку. Новому поддомену нужен отдельный сертификат.
+
+### Сертификат Let's Encrypt для нового поддомена
+
+1. Создайте DNS-запись A для нового поддомена (например, `projects.example.ru`) на тот же IP сервера и дождитесь обновления DNS.
+2. Временно подключите только HTTP-VirtualHost для этого поддомена: блок `<VirtualHost *:80>` с `ServerName` и `ProxyPass`, без блока `*:443`. Выполните `sudo apache2ctl configtest` и `sudo systemctl reload apache2`.
+3. Получите отдельный сертификат через certbot (он уже установлен на сервере, если там есть другие Let's Encrypt-сайты):
+```bash
+sudo certbot certonly --apache -d projects.example.ru --deploy-hook "systemctl reload apache2"
+```
+4. Посмотрите, какие пути создал certbot: для нового поддомена обычно это `/etc/letsencrypt/live/projects.example.ru/fullchain.pem` и `privkey.pem`, но если имя уже занято, certbot добавит суффикс (например, `-0001`). Проверьте:
+```bash
+sudo certbot certificates
+sudo ls -l /etc/letsencrypt/live/
+```
+5. Замените временный конфиг на полный вариант из `deploy/apache-showcase.conf.example`: укажите домен, реальные пути к `fullchain.pem`/`privkey.pem` и при необходимости `Include /etc/letsencrypt/options-ssl-apache.conf`. Затем:
+```bash
+sudo apache2ctl configtest
+sudo systemctl reload apache2
+curl -I https://projects.example.ru
+```
+Продление сертификата выполняет таймер certbot; `--deploy-hook` перезагрузит Apache после обновления.
+
+Порт 3000 наружу не открывается — Node доступен только с локального адреса.
 Папки проектов не должны быть доступны через другие VirtualHost Apache: их отдаёт только Node после проверки сессии.
 
 ### Обновление кода на сервере
