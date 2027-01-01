@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>СВЕЧА — Глава I · Сакристия</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <canvas id="game" width="1600" height="900"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div id="hudTL">
+        <div class="chapter">ГЛАВА I · САКРИСТИЯ</div>
+        <div class="objective">ЗАЖГИ СВЕЧИ У ВЫХОДА</div>
+        <div class="remain" id="remainLine">ОСТАЛОСЬ ЗАЖЕЧЬ · 4</div>
+      </div>
+
+      <div id="hudStatus" class="idle">
+        <span class="statusIco" aria-hidden="true"></span>
+        <span id="statusText"></span>
+      </div>
+
+      <div id="hudTR">
+        <div class="trTitle">СВЕЧИ У ВЫХОДА</div>
+        <div class="trRow">
+          <div id="pips" aria-hidden="true"></div>
+          <div id="exitCount">0 / 4</div>
+        </div>
+      </div>
+
+      <div id="waypoint">
+        <div class="wpLabel">ВЫХОД</div>
+        <div class="wpDiamond"></div>
+      </div>
+
+      <div id="ctxPrompt">
+        <span class="ctxKey">E</span>
+        <span id="ctxText">ЗАЖЕЧЬ СВЕЧУ</span>
+        <div class="ctxBar"><i id="ctxFill"></i></div>
+      </div>
+
+      <div id="spareTag">
+        <span class="spareCandle" aria-hidden="true"></span>
+        <span class="spareLabel">ЗАПАСНАЯ СВЕЧА</span>
+        <span id="spareCount">×1</span>
+      </div>
+
+      <div id="hints">
+        <span><b class="key">E</b> зажечь / поставить</span>
+        <span><b class="key">⇧</b> красться</span>
+        <span><b class="key">ПРОБЕЛ</b> бежать</span>
+        <span><b class="key">Q</b> затаиться</span>
+        <span><b class="key">I</b> дневник</span>
+        <span><b class="key">Esc</b> пауза</span>
+      </div>
+
+      <div id="muteTag">M · звук выкл</div>
+
+      <div id="toast"><span class="toastIco"></span><span>ПОДСКАЗКА ЗАПИСАНА В ДНЕВНИК · <b>I</b></span></div>
+    </div>
+
+    <!-- Wax capture overlay -->
+    <div id="wax" aria-hidden="true">
+      <i class="waxBlob b1"></i><i class="waxBlob b2"></i><i class="waxBlob b3"></i><i class="waxBlob b4"></i>
+    </div>
+
+    <!-- Title -->
+    <section class="screen" id="title">
+      <div class="titleWrap">
+        <div class="titleKicker">ХОРРОР В ОДНОЙ КОМНАТЕ</div>
+        <h1 class="gameTitle">СВЕЧА</h1>
+        <div class="titleSub">Глава I · Сакристия</div>
+        <div class="titleRule"></div>
+        <div class="blurb">У выхода четыре погасшие свечи.<br>Восковой плакальщик не видит тебя — он идёт на огонь и шум.<br>Зажги все четыре свечи одновременно и выйди.</div>
+        <div class="pressAny">Нажми любую клавишу</div>
+        <div class="controlsGrid">
+          <div><b class="key">W A S D</b><span>идти</span></div>
+          <div><b class="key">⇧ Shift</b><span>красться — бесшумно</span></div>
+          <div><b class="key">Пробел</b><span>бежать — быстро и громко</span></div>
+          <div><b class="key">E</b><span>поставить / зажечь свечу</span></div>
+          <div><b class="key">Q</b><span>затаиться, пока он рядом</span></div>
+          <div><b class="key">I</b><span>дневник подсказок</span></div>
+        </div>
+        <div class="titleFoot">Звук включён · <b>M</b> — выключить</div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section class="screen hidden" id="pause">
+      <div class="panel">
+        <div class="panelKicker">ГЛАВА I · САКРИСТИЯ</div>
+        <h2>Пауза</h2>
+        <div class="pauseGrid">
+          <div><b class="key">W A S D</b><span>идти</span></div>
+          <div><b class="key">⇧ Shift</b><span>красться</span></div>
+          <div><b class="key">Пробел</b><span>бежать</span></div>
+          <div><b class="key">E</b><span>зажечь / поставить свечу</span></div>
+          <div><b class="key">Q</b><span>затаиться, пока он рядом</span></div>
+          <div><b class="key">I</b><span>дневник подсказок</span></div>
+          <div><b class="key">M</b><span>звук вкл / выкл</span></div>
+          <div><b class="key">R</b><span>начать комнату заново</span></div>
+        </div>
+        <div class="panelActions">
+          <span><b>Esc</b> — продолжить</span>
+          <span><b>R</b> — начать заново</span>
+          <span><b>I</b> — дневник</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Journal -->
+    <section class="screen hidden" id="journal">
+      <div class="journalPanel">
+        <div class="panelKicker">ДНЕВНИК</div>
+        <h2>Что ты успел прочитать</h2>
+        <div id="journalList"></div>
+        <div class="panelActions"><span><b>I</b> или <b>Esc</b> — закрыть</span></div>
+      </div>
+    </section>
+
+    <!-- Death -->
+    <section class="screen hidden" id="death">
+      <div class="panel darkPanel">
+        <div class="panelKicker">ТЬМА СМОКНУЛАСЬ</div>
+        <h2>Он нашёл тебя</h2>
+        <p class="deathLine">Воск затянул глаза и рот. Свечи снова погасли, но то, что ты успел понять, осталось в дневнике.</p>
+        <p class="deathTip">Он не видит тебя — он идёт туда, где услышал. Пока он близко, затаись (<b>Q</b>) или просто уйди: он придёт на старое место, постоит и уйдёт. Отпускай <b>Q</b>, когда он гасит свечу или уже далеко.</p>
+        <div class="panelActions big"><span><b>R</b> / <b>Enter</b> — попробовать снова</span></div>
+        <div class="miniHint">Дневник сохраняется после каждой поимки · <b>I</b> — открыть его в следующий раз</div>
+      </div>
+    </section>
+
+    <!-- Victory -->
+    <section class="screen hidden" id="victory">
+      <div class="panel winPanel">
+        <div class="panelKicker">САКРИСТИЯ ПОЗАДИ</div>
+        <h2>Дверь открыта</h2>
+        <p class="winLine">Четыре огня удержались одновременно. Тёплый свет из проёма пахнет свободой — и воском.</p>
+        <div class="stats">
+          <div><span>ВРЕМЯ</span><b id="winTime">00:00</b></div>
+          <div><span>ПОПЫТОК</span><b id="winAttempts">1</b></div>
+          <div><span>ОТКРЫТО ПОДСКАЗОК</span><b id="winClues">0 / 4</b></div>
+        </div>
+        <div class="panelActions big"><span><b>R</b> / <b>Enter</b> — сыграть ещё раз</span></div>
+      </div>
+    </section>
+
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

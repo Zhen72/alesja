@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
-    "test": "node --test",
+    "test": "node --test \"test/**/*.test.js\"",
     "create-admin": "node --env-file-if-exists=.env src/cli/createAdmin.js"
   },
   "dependencies": {
