@@ -41,7 +41,7 @@ export async function startServer({
       config,
       userStore,
       sessionStore,
-      projectRoot: process.cwd(),
+      projectRoot: path.join(process.cwd(), 'projects'),
       logger,
     });
 

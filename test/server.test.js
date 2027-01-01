@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { startServer } from '../src/server.js';
 
 const baseEnv = {
@@ -45,7 +46,7 @@ test('startServer: передаёт зависимости в appFactory и сл
   t.after(() => new Promise((resolve) => server.close(resolve)));
   assert.equal(received.config.port, 0);
   assert.equal(received.config.host, '127.0.0.1');
-  assert.equal(received.projectRoot, process.cwd());
+  assert.equal(received.projectRoot, path.join(process.cwd(), 'projects'));
   assert.equal(received.logger, console);
   assert.equal(typeof received.userStore.findByLogin, 'function');
   assert.equal(typeof received.sessionStore.create, 'function');

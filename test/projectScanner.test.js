@@ -43,6 +43,11 @@ test('scanProjects: битый project.json или нет index.html — про�
   assert.equal(warnings.length, 2);
 });
 
+test('scanProjects: отсутствие папки проектов даёт пустой список', async (t) => {
+  const root = await setup(t);
+  assert.deepEqual(await scanProjects(path.join(root, 'projects')), []);
+});
+
 test('scanProjects: папка без обоих файлов игнорируется молча', async (t) => {
   const root = await setup(t);
   await fs.mkdir(path.join(root, 'assets'));

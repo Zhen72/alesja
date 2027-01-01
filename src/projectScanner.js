@@ -63,7 +63,15 @@ async function readProject(projectDir, slug) {
 }
 
 export async function scanProjects(rootDir, { logger = console } = {}) {
-  const entries = await fs.readdir(rootDir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await fs.readdir(rootDir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      return [];
+    }
+    throw err;
+  }
   const projects = [];
 
   for (const entry of entries) {
